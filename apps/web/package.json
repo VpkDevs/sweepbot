@@ -59,7 +59,7 @@
     "puppeteer": "^20.4.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.5.4",
-    "vite": "^5.4.7",
-    "vitest": "^2.1.9"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.11"
   }
 }
