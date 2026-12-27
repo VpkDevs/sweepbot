@@ -6,10 +6,11 @@
 
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
-import { sql } from 'drizzle-orm'
 import { requireAuth } from '../middleware/auth.js'
-import { query } from '../db/client.js'
 import { env } from '../utils/env.js'
+import { streakManager } from '../services/streak-manager.js'
+import { query } from '../db/client.js'
+import { sql } from 'drizzle-orm'
 
 // ─── Shared row type ─────────────────────────────────────────────────────────
 
@@ -100,33 +101,11 @@ export async function streaksRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
-      const { rows } = await query<{ users_protected: number; users_reset: number }>(sql`
-        WITH updated AS (
-          UPDATE user_streaks
-          SET
-            current_streak = CASE WHEN freeze_credits > 0 THEN current_streak ELSE 0 END,
-            last_activity_date = CASE
-              WHEN freeze_credits > 0 THEN CURRENT_DATE - 1
-              ELSE last_activity_date
-            END,
-            freeze_credits = GREATEST(0, freeze_credits - 1),
-            updated_at = NOW()
-          WHERE last_activity_date < CURRENT_DATE - INTERVAL '1 day'
-            AND current_streak > 0
-          RETURNING current_streak > 0 AS was_protected
-        )
-        SELECT
-          COUNT(*) FILTER (WHERE was_protected)::int AS users_protected,
-          COUNT(*) FILTER (WHERE NOT was_protected)::int AS users_reset
-        FROM updated
-      `)
+      const { usersProtected, usersReset } = await streakManager.processNightlyCheck()
 
       return reply.send({
         success: true,
-        data: {
-          usersProtected: rows[0]?.users_protected ?? 0,
-          usersReset: rows[0]?.users_reset ?? 0,
-        },
+        data: { processed: true, usersProtected, usersReset },
       })
     } catch (error) {
       app.log.error({ error }, 'POST /streaks/nightly-check error')

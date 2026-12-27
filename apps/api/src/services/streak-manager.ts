@@ -181,14 +181,14 @@ export class StreakManagerService {
    * Users with freeze credits lose one credit (streak preserved).
    * Users without credits have their streak reset to 0.
    */
-  async processNightlyCheck(): Promise<void> {
-    const { rows } = await query<{ count: number }>(sql`
+  async processNightlyCheck(): Promise<{ usersProtected: number; usersReset: number }> {
+    const { rows } = await query<{ users_protected: number; users_reset: number }>(sql`
       WITH updated AS (
         UPDATE user_streaks
         SET
           current_streak = CASE WHEN freeze_credits > 0 THEN current_streak ELSE 0 END,
           last_activity_date = CASE
-            WHEN freeze_credits > 0 THEN CURRENT_DATE - 1
+            WHEN freeze_credits > 0 THEN CURRENT_DATE - INTERVAL '1 day'
             ELSE last_activity_date
           END,
           freeze_credits = GREATEST(0, freeze_credits - 1),
@@ -196,11 +196,17 @@ export class StreakManagerService {
         WHERE
           last_activity_date < CURRENT_DATE - INTERVAL '1 day'
           AND current_streak > 0
-        RETURNING user_id
+        RETURNING current_streak > 0 AS was_protected
       )
-      SELECT COUNT(*)::int AS count FROM updated
+      SELECT
+        COUNT(*) FILTER (WHERE was_protected)::int AS users_protected,
+        COUNT(*) FILTER (WHERE NOT was_protected)::int AS users_reset
+      FROM updated
     `)
-    logger.info({ affected: rows[0]?.count ?? 0 }, 'Nightly streak check complete')
+    const usersProtected = rows[0]?.users_protected ?? 0
+    const usersReset = rows[0]?.users_reset ?? 0
+    logger.info({ usersProtected, usersReset }, 'Nightly streak check complete')
+    return { usersProtected, usersReset }
   }
 }
 
