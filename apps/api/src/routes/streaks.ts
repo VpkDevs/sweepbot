@@ -101,11 +101,11 @@ export async function streaksRoutes(app: FastifyInstance): Promise<void> {
     }
 
     try {
-      await streakManager.processNightlyCheck()
+      const { usersProtected, usersReset } = await streakManager.processNightlyCheck()
 
       return reply.send({
         success: true,
-        data: { processed: true },
+        data: { processed: true, usersProtected, usersReset },
       })
     } catch (error) {
       app.log.error({ error }, 'POST /streaks/nightly-check error')
